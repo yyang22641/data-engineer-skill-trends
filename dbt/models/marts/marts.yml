@@ -1,0 +1,36 @@
+version: 2
+
+models:
+  - name: mart_skill_frequency_by_month
+    columns:
+      - name: month_start
+        tests:
+          - not_null
+      - name: skill
+        tests:
+          - not_null
+      - name: posting_count
+        tests:
+          - not_null
+
+  - name: mart_skill_cooccurrence_by_month
+    columns:
+      - name: month_start
+        tests:
+          - not_null
+      - name: skill_left
+        tests:
+          - not_null
+      - name: skill_right
+        tests:
+          - not_null
+
+  - name: mart_skill_trends_summary
+    columns:
+      - name: skill
+        tests:
+          - unique
+          - not_null
+      - name: latest_month
+        tests:
+          - not_null

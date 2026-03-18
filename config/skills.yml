@@ -1,0 +1,70 @@
+version: 1
+normalization:
+  lowercase: true
+  strip_punctuation: true
+  collapse_whitespace: true
+
+skills:
+  cloud:
+    aws:
+      - aws
+      - amazon web services
+    azure:
+      - azure
+      - microsoft azure
+    gcp:
+      - gcp
+      - google cloud
+      - google cloud platform
+
+  warehouse:
+    snowflake:
+      - snowflake
+    bigquery:
+      - bigquery
+      - google bigquery
+    redshift:
+      - redshift
+      - amazon redshift
+
+  orchestration:
+    airflow:
+      - airflow
+      - apache airflow
+    prefect:
+      - prefect
+    dagster:
+      - dagster
+
+  processing:
+    spark:
+      - spark
+      - apache spark
+      - pyspark
+    flink:
+      - flink
+      - apache flink
+    beam:
+      - beam
+      - apache beam
+
+  languages:
+    python:
+      - python
+    sql:
+      - sql
+    scala:
+      - scala
+    java:
+      - java
+
+  devops:
+    docker:
+      - docker
+    kubernetes:
+      - kubernetes
+      - k8s
+    terraform:
+      - terraform
+    github_actions:
+      - github actions

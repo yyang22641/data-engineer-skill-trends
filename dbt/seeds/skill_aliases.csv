@@ -1,0 +1,33 @@
+category,canonical_skill,alias
+cloud,aws,aws
+cloud,aws,amazon web services
+cloud,azure,azure
+cloud,azure,microsoft azure
+cloud,gcp,gcp
+cloud,gcp,google cloud
+cloud,gcp,google cloud platform
+warehouse,snowflake,snowflake
+warehouse,bigquery,bigquery
+warehouse,bigquery,google bigquery
+warehouse,redshift,redshift
+warehouse,redshift,amazon redshift
+orchestration,airflow,airflow
+orchestration,airflow,apache airflow
+orchestration,prefect,prefect
+orchestration,dagster,dagster
+processing,spark,spark
+processing,spark,apache spark
+processing,spark,pyspark
+processing,flink,flink
+processing,flink,apache flink
+processing,beam,beam
+processing,beam,apache beam
+languages,python,python
+languages,sql,sql
+languages,scala,scala
+languages,java,java
+devops,docker,docker
+devops,kubernetes,kubernetes
+devops,kubernetes,k8s
+devops,terraform,terraform
+devops,github_actions,github actions

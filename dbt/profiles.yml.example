@@ -1,0 +1,15 @@
+de_skill_trends:
+  target: dev
+  outputs:
+    dev:
+      type: snowflake
+      account: "<account>"
+      user: "<user>"
+      password: "<password>"
+      authenticator: "snowflake"
+      role: "SYSADMIN"
+      database: "JOB_MARKET"
+      warehouse: "COMPUTE_WH"
+      schema: "PUBLIC"
+      threads: 4
+      client_session_keep_alive: false

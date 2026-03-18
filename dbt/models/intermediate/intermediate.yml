@@ -1,0 +1,22 @@
+version: 2
+
+models:
+  - name: clean_job_postings
+    description: "Canonical latest row per logical job posting."
+    columns:
+      - name: job_pk
+        tests:
+          - unique
+          - not_null
+      - name: source
+        tests:
+          - not_null
+      - name: title
+        tests:
+          - not_null
+      - name: company
+        tests:
+          - not_null
+      - name: description_text
+        tests:
+          - not_null

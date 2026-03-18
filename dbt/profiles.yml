@@ -1,0 +1,17 @@
+de_skill_trends:
+  target: dev
+  outputs:
+    dev:
+      type: snowflake
+      account: "{{ env_var('SNOWFLAKE_ACCOUNT') }}"
+      user: "{{ env_var('SNOWFLAKE_USER') }}"
+      password: "{{ '' if env_var('SNOWFLAKE_PRIVATE_KEY_PATH', env_var('SNOWFLAKE_PRIVATE_KEY_FILE', '')) else env_var('SNOWFLAKE_PROGRAMMATIC_ACCESS_TOKEN', env_var('SNOWFLAKE_PASSWORD', '')) }}"
+      authenticator: "{{ 'snowflake_jwt' if env_var('SNOWFLAKE_PRIVATE_KEY_PATH', env_var('SNOWFLAKE_PRIVATE_KEY_FILE', '')) else env_var('SNOWFLAKE_AUTHENTICATOR', 'snowflake') }}"
+      private_key_path: "{{ env_var('SNOWFLAKE_PRIVATE_KEY_PATH', env_var('SNOWFLAKE_PRIVATE_KEY_FILE', '')) }}"
+      private_key_passphrase: "{{ env_var('SNOWFLAKE_PRIVATE_KEY_PASSPHRASE', env_var('SNOWFLAKE_PRIVATE_KEY_FILE_PWD', '')) }}"
+      role: "{{ env_var('SNOWFLAKE_ROLE', 'SYSADMIN') }}"
+      database: "{{ env_var('SNOWFLAKE_DATABASE', 'JOB_MARKET') }}"
+      warehouse: "{{ env_var('SNOWFLAKE_WAREHOUSE', 'COMPUTE_WH') }}"
+      schema: "PUBLIC"
+      threads: 4
+      client_session_keep_alive: false

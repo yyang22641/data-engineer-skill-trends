@@ -1,0 +1,37 @@
+# Python
+__pycache__/
+*.py[cod]
+*.so
+.venv/
+venv/
+.env
+
+# Data artifacts
+data/raw/*.jsonl
+*.log
+*.p8
+*.pem
+*.key
+
+# IDE
+.vscode/
+.idea/
+.DS_Store
+
+# Build/test
+.pytest_cache/
+.mypy_cache/
+coverage.xml
+htmlcov/
+
+# dbt
+dbt/target/
+dbt/dbt_packages/
+logs/
+
+# Airflow
+airflow/logs/
+airflow/airflow.db
+
+# Connection test reports
+connection_tests/reports/*.json

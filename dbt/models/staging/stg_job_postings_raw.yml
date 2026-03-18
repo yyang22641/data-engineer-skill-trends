@@ -1,0 +1,14 @@
+version: 2
+
+models:
+  - name: stg_job_postings_raw
+    columns:
+      - name: ingest_ts
+        tests:
+          - not_null
+      - name: source
+        tests:
+          - not_null
+      - name: raw_json
+        tests:
+          - not_null

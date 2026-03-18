@@ -1,0 +1,36 @@
+name: de_skill_trends
+version: 1.0.0
+config-version: 2
+
+profile: de_skill_trends
+
+model-paths: ["models"]
+seed-paths: ["seeds"]
+macro-paths: ["macros"]
+test-paths: ["tests"]
+snapshot-paths: ["models/snapshots"]
+
+clean-targets:
+  - target
+  - dbt_packages
+
+models:
+  de_skill_trends:
+    +materialized: view
+
+    staging:
+      +schema: STAGING
+      +materialized: view
+
+    intermediate:
+      +schema: CLEAN
+      +materialized: view
+
+    marts:
+      +schema: ANALYTICS
+      +materialized: table
+
+seeds:
+  de_skill_trends:
+    +schema: REFERENCE
+    +quote_columns: false
