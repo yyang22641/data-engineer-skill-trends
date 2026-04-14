@@ -1,4 +1,4 @@
-use database job_market;
+use database {{SNOWFLAKE_DATABASE}};
 use schema raw;
 
 create table if not exists raw.job_postings (

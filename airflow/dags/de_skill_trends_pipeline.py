@@ -29,6 +29,15 @@ def choose_transform_mode() -> str:
     return "merge_raw_to_clean_sql"
 
 
+def _dag_schedule() -> str:
+    return os.getenv("AIRFLOW_FULL_PIPELINE_SCHEDULE", "").strip() or None
+
+
+def _dag_start_date() -> datetime:
+    raw = os.getenv("AIRFLOW_START_DATE", "2026-03-03").strip()
+    return datetime.fromisoformat(raw)
+
+
 default_args = {
     "owner": "data-platform",
     "depends_on_past": False,
@@ -40,8 +49,8 @@ with DAG(
     dag_id="de_skill_trends_pipeline",
     default_args=default_args,
     description="End-to-end Data Engineer skill trends pipeline",
-    schedule="0 */6 * * *",
-    start_date=datetime(2026, 3, 3),
+    schedule=_dag_schedule(),
+    start_date=_dag_start_date(),
     catchup=False,
     max_active_runs=1,
     tags=["data-engineering", "job-market", "snowflake"],
@@ -51,7 +60,11 @@ with DAG(
     collect = PythonOperator(
         task_id="collect_job_postings",
         python_callable=collect_jobs,
-        op_kwargs={"max_pages": int(os.getenv("MAX_PAGES", "5"))},
+        op_kwargs={
+            "max_pages": int(os.getenv("MAX_PAGES", "5")),
+            "run_date": "{{ ds }}",
+            "disable_mock": True,
+        },
     )
 
     load_raw = PythonOperator(
@@ -61,6 +74,7 @@ with DAG(
             "input_dir": os.getenv("RAW_OUTPUT_DIR", "data/raw"),
             "stage": os.getenv("SNOWFLAKE_STAGE", "@raw.job_postings_stage"),
             "stage_prefix": os.getenv("SNOWFLAKE_STAGE_PREFIX", "jobs/us"),
+            "run_date": "{{ ds }}",
         },
     )
 

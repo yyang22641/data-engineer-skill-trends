@@ -1,11 +1,11 @@
-use database job_market;
+use database {{SNOWFLAKE_DATABASE}};
 
 create stream if not exists raw.job_postings_stream
   on table raw.job_postings;
 
 -- Requires ACCOUNTADMIN or a role with task privileges.
 create or replace task clean.task_merge_job_postings
-  warehouse = compute_wh
+  warehouse = {{SNOWFLAKE_WAREHOUSE}}
   schedule = 'USING CRON 15 * * * * UTC'
 as
   -- The merge SQL is intentionally inlined for one-click setup.
@@ -102,12 +102,10 @@ as
     s.all_detected_skills_array, s.fingerprint, s.ingest_ts, s.ingest_ts, current_timestamp()
   );
 
-create or replace task analytics.task_refresh_skill_marts
-  warehouse = compute_wh
+create or replace task clean.task_refresh_skill_marts
+  warehouse = {{SNOWFLAKE_WAREHOUSE}}
   after clean.task_merge_job_postings
 as
   call analytics.sp_refresh_skill_marts();
 
--- Enable tasks after validation:
--- alter task clean.task_merge_job_postings resume;
--- alter task analytics.task_refresh_skill_marts resume;
+-- Enable tasks after validation with `make sql-streams-resume`.

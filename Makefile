@@ -1,6 +1,6 @@
 PY=python
 
-.PHONY: install install-orchestration collect simulate profile load dashboard test dbt-deps dbt-seed dbt-run dbt-test dbt-build conn-test conn-test-strict
+.PHONY: install install-orchestration sql-init sql-streams sql-streams-resume sql-transforms cleanup-mock collect simulate profile load dashboard airflow-standalone test dbt-deps dbt-seed dbt-run dbt-test dbt-build conn-test conn-test-strict
 
 install:
 	$(PY) -m venv .venv
@@ -8,6 +8,29 @@ install:
 
 install-orchestration:
 	. .venv/bin/activate && pip install -r requirements-orchestration.txt
+
+sql-init:
+	$(PY) -m src.load.sql_runner \
+		sql/ddl/01_schemas_and_stage.sql \
+		sql/ddl/02_raw_tables.sql \
+		sql/ddl/03_clean_tables.sql \
+		sql/ddl/04_analytics_tables.sql \
+		sql/ddl/07_dbt_support_schemas.sql
+
+sql-streams:
+	$(PY) -m src.load.sql_runner sql/ddl/05_streams_and_tasks.sql
+
+sql-streams-resume:
+	$(PY) -m src.load.sql_runner sql/ddl/05_streams_and_tasks_resume.sql
+
+sql-transforms:
+	$(PY) -m src.load.sql_runner \
+		sql/transforms/refresh_skill_marts_sp.sql \
+		sql/transforms/merge_raw_to_clean.sql \
+		sql/analytics/build_skill_marts.sql
+
+cleanup-mock:
+	$(PY) -m src.maintenance.cleanup_mock_data
 
 collect:
 	$(PY) -m src.ingest.collector
@@ -23,6 +46,9 @@ load:
 
 dashboard:
 	streamlit run src/analysis/dashboard.py
+
+airflow-standalone:
+	OBJC_DISABLE_INITIALIZE_FORK_SAFETY=$${OBJC_DISABLE_INITIALIZE_FORK_SAFETY:-YES} AIRFLOW_HOME=$(PWD)/airflow airflow standalone
 
 test:
 	pytest -q

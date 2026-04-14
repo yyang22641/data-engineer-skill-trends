@@ -19,6 +19,7 @@ from src.transform.skill_extractor import SkillExtractor
 @dataclass
 class CollectorConfig:
     api_url: str
+    api_app_id: str
     api_key: str
     query: str
     location: str
@@ -40,6 +41,26 @@ class JobCollector:
         self.cfg = cfg
         self.skill_extractor = skill_extractor
 
+    def _is_adzuna(self) -> bool:
+        return "api.adzuna.com" in self.cfg.api_url.lower()
+
+    def _page_url(self, page: int) -> str:
+        if not self._is_adzuna():
+            return self.cfg.api_url
+
+        api_url = self.cfg.api_url.strip()
+        if "{page}" in api_url:
+            return api_url.format(page=page)
+
+        marker = "/search/"
+        if marker in api_url:
+            prefix, suffix = api_url.rsplit(marker, 1)
+            suffix_parts = suffix.split("/", 1)
+            remainder = f"/{suffix_parts[1]}" if len(suffix_parts) > 1 else ""
+            return f"{prefix}{marker}{page}{remainder}"
+
+        return api_url.rstrip("/") + f"/{page}"
+
     @retry(
         reraise=True,
         retry=retry_if_exception_type((requests.RequestException, CollectorError)),
@@ -47,18 +68,31 @@ class JobCollector:
         stop=stop_after_attempt(4),
     )
     def _fetch_page(self, page: int) -> list[dict[str, Any]]:
-        headers = {}
-        if self.cfg.api_key:
-            headers["Authorization"] = f"Bearer {self.cfg.api_key}"
+        headers: dict[str, str] = {}
+        params: dict[str, Any]
 
-        params = {
-            "query": self.cfg.query,
-            "location": self.cfg.location,
-            "page": page,
-            "page_size": self.cfg.page_size,
-        }
+        if self._is_adzuna():
+            if not self.cfg.api_app_id or not self.cfg.api_key:
+                raise CollectorError("Adzuna requires both JOB_API_APP_ID and JOB_API_KEY")
+            params = {
+                "app_id": self.cfg.api_app_id,
+                "app_key": self.cfg.api_key,
+                "what": self.cfg.query,
+                "where": self.cfg.location,
+                "results_per_page": self.cfg.page_size,
+                "content-type": "application/json",
+            }
+        else:
+            if self.cfg.api_key:
+                headers["Authorization"] = f"Bearer {self.cfg.api_key}"
+            params = {
+                "query": self.cfg.query,
+                "location": self.cfg.location,
+                "page": page,
+                "page_size": self.cfg.page_size,
+            }
 
-        resp = requests.get(self.cfg.api_url, headers=headers, params=params, timeout=30)
+        resp = requests.get(self._page_url(page), headers=headers, params=params, timeout=30)
         if resp.status_code >= 400:
             raise CollectorError(f"API error {resp.status_code}: {resp.text[:300]}")
 
@@ -79,7 +113,107 @@ class JobCollector:
                 return str(value).strip()
         return ""
 
-    def _normalize(self, record: dict[str, Any]) -> dict[str, Any]:
+    @staticmethod
+    def _extract_company(record: dict[str, Any]) -> str:
+        company = record.get("company")
+        if isinstance(company, dict):
+            for key in ("display_name", "name"):
+                value = company.get(key)
+                if value is not None and str(value).strip():
+                    return str(value).strip()
+        if company is not None and not isinstance(company, dict) and str(company).strip():
+            return str(company).strip()
+        for key in ("company_name", "employer"):
+            value = record.get(key)
+            if value is not None and str(value).strip():
+                return str(value).strip()
+        return ""
+
+    @staticmethod
+    def _extract_location(record: dict[str, Any]) -> str:
+        location = record.get("location")
+        if isinstance(location, dict):
+            value = location.get("display_name")
+            if value is not None and str(value).strip():
+                return str(value).strip()
+            area = location.get("area")
+            if isinstance(area, list) and area:
+                return ", ".join(str(v).strip() for v in area if str(v).strip())
+        for key in ("location", "job_location", "city"):
+            value = record.get(key)
+            if value is not None and not isinstance(value, dict) and str(value).strip():
+                return str(value).strip()
+        return ""
+
+    @staticmethod
+    def _extract_posted_date(record: dict[str, Any]) -> str:
+        value = (
+            record.get("created")
+            or record.get("posted_date")
+            or record.get("date_posted")
+            or record.get("published_at")
+        )
+        if value is None:
+            return ""
+        value_str = str(value).strip()
+        if "T" in value_str:
+            return value_str.split("T", 1)[0]
+        if " " in value_str and len(value_str) >= 10:
+            return value_str[:10]
+        return value_str
+
+    @staticmethod
+    def _extract_description(record: dict[str, Any]) -> str:
+        description = record.get("description") or record.get("description_text") or record.get("snippet")
+        return str(description).strip() if description is not None else ""
+
+    @staticmethod
+    def _extract_job_id(record: dict[str, Any]) -> str:
+        value = record.get("job_id") or record.get("id")
+        return str(value).strip() if value is not None else ""
+
+    def _normalize_adzuna(self, record: dict[str, Any]) -> dict[str, Any]:
+        title = self._coalesce(record, "title", "job_title", "name")
+        company = self._extract_company(record)
+        location = self._extract_location(record)
+        description = self._extract_description(record)
+        posted_date = self._extract_posted_date(record)
+        job_id = self._extract_job_id(record)
+        redirect_url = self._coalesce(record, "redirect_url", "adref")
+        category = record.get("category", {})
+        category_label = ""
+        if isinstance(category, dict):
+            category_label = self._coalesce(category, "label", "tag")
+        skill_signals = self.skill_extractor.extract_with_signals(description)
+
+        if not job_id:
+            stable = "|".join([title.lower(), company.lower(), location.lower(), posted_date, description[:200].lower()])
+            job_id = hashlib.sha256(stable.encode("utf-8")).hexdigest()[:24]
+
+        return {
+            "source": self.cfg.source_name,
+            "job_id": job_id,
+            "title": title,
+            "company": company,
+            "location": location,
+            "posted_date": posted_date,
+            "description": description,
+            "skills_array": skill_signals.required_skills,
+            "optional_skills_array": skill_signals.optional_skills,
+            "negated_skills_array": skill_signals.negated_skills,
+            "all_detected_skills_array": skill_signals.all_detected_skills,
+            "salary_min": record.get("salary_min"),
+            "salary_max": record.get("salary_max"),
+            "salary_is_predicted": record.get("salary_is_predicted"),
+            "contract_time": record.get("contract_time"),
+            "contract_type": record.get("contract_type"),
+            "redirect_url": redirect_url,
+            "category": category_label,
+            "collected_at": datetime.now(timezone.utc).isoformat(),
+            "raw": record,
+        }
+
+    def _normalize_generic(self, record: dict[str, Any]) -> dict[str, Any]:
         title = self._coalesce(record, "title", "job_title", "name")
         company = self._coalesce(record, "company", "company_name", "employer")
         location = self._coalesce(record, "location", "job_location", "city")
@@ -92,7 +226,7 @@ class JobCollector:
             stable = "|".join([title.lower(), company.lower(), location.lower(), posted_date, description[:200].lower()])
             job_id = hashlib.sha256(stable.encode("utf-8")).hexdigest()[:24]
 
-        normalized = {
+        return {
             "source": self.cfg.source_name,
             "job_id": job_id,
             "title": title,
@@ -107,7 +241,11 @@ class JobCollector:
             "collected_at": datetime.now(timezone.utc).isoformat(),
             "raw": record,
         }
-        return normalized
+
+    def _normalize(self, record: dict[str, Any]) -> dict[str, Any]:
+        if self._is_adzuna():
+            return self._normalize_adzuna(record)
+        return self._normalize_generic(record)
 
     def _mock_records(self) -> list[dict[str, Any]]:
         return [
@@ -150,7 +288,10 @@ class JobCollector:
             if not page_rows:
                 break
             all_rows.extend(page_rows)
-            if len(page_rows) < self.cfg.page_size:
+            # Adzuna can return fewer rows than requested per page, so stopping on
+            # page_size can prematurely end pagination. For Adzuna, only stop on
+            # an empty page or max_pages.
+            if not self._is_adzuna() and len(page_rows) < self.cfg.page_size:
                 break
 
         if not all_rows and self.cfg.use_mock_if_empty:
@@ -173,6 +314,7 @@ def build_config(args: argparse.Namespace) -> CollectorConfig:
 
     return CollectorConfig(
         api_url=os.getenv("JOB_API_URL", "https://example.com/jobs"),
+        api_app_id=os.getenv("JOB_API_APP_ID", ""),
         api_key=os.getenv("JOB_API_KEY", ""),
         query=os.getenv("JOB_QUERY", "Data Engineer"),
         location=os.getenv("JOB_LOCATION", "United States"),

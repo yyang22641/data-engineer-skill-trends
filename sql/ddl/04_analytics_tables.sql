@@ -1,4 +1,4 @@
-use database job_market;
+use database {{SNOWFLAKE_DATABASE}};
 use schema analytics;
 
 create table if not exists analytics.skill_frequency_by_month (

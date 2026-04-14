@@ -1,4 +1,4 @@
-use database job_market;
+use database {{SNOWFLAKE_DATABASE}};
 use schema raw;
 
 -- Replace <stage_path> with a concrete partition, e.g. jobs/us/2026/03/03/

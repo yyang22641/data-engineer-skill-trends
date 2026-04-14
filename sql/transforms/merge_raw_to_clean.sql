@@ -1,4 +1,4 @@
-use database job_market;
+use database {{SNOWFLAKE_DATABASE}};
 
 merge into clean.job_postings t
 using (

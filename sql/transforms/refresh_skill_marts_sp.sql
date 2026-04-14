@@ -1,4 +1,4 @@
-use database job_market;
+use database {{SNOWFLAKE_DATABASE}};
 
 create or replace procedure analytics.sp_refresh_skill_marts()
 returns string

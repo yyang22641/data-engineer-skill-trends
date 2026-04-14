@@ -1,6 +1,5 @@
 -- Run as role with privileges to create objects.
-create database if not exists job_market;
-use database job_market;
+use database {{SNOWFLAKE_DATABASE}};
 
 create schema if not exists raw;
 create schema if not exists clean;

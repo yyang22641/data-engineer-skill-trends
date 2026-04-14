@@ -138,6 +138,9 @@ streamlit run src/analysis/dashboard.py
 - `make dbt-build`: run dbt deps/seed/run/test.
 - `make conn-test`: run Snowflake/dbt connection and permission checks.
 - `make conn-test-strict`: same checks with non-zero exit on FAIL.
+- `make sql-streams`: create Snowflake stream/task objects.
+- `make sql-streams-resume`: enable Snowflake tasks after validation.
+- `make airflow-standalone`: run local Airflow standalone for scheduled orchestration.
 - `make dashboard`: launch Streamlit trend dashboard.
 - `make test`: run unit tests.
 
@@ -197,3 +200,8 @@ Detailed plan:
 - Add SCD Type 2 history table for posting lifecycle.
 - Add embedding-based skill extraction.
 - Add near-real-time ingestion with Snowpipe Streaming.
+
+## Scheduler Choice
+- Recommended main scheduler: Airflow (`docs/ORCHESTRATION_AIRFLOW.md`).
+- Snowflake Streams + Tasks: optional warehouse-native transform automation.
+- Kafka: burst simulation only, not the primary daily scheduler.

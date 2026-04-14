@@ -3,10 +3,13 @@ from __future__ import annotations
 import argparse
 import os
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
+from typing import Any
 
 from dotenv import load_dotenv
 
+from src.load.ingestion_diary import append_ingestion_diary_entry
 from src.load.snowflake_connection import connect_from_env
 
 
@@ -21,6 +24,13 @@ class SnowflakeConfig:
     schema: str
 
 
+@dataclass
+class CopySummary:
+    files_seen: int
+    files_loaded: int
+    rows_loaded: int
+
+
 def _normalize_stage(stage: str) -> str:
     stage = stage.strip()
     return stage if stage.startswith("@") else f"@{stage}"
@@ -30,15 +40,14 @@ def _normalize_path_part(value: str) -> str:
     return value.strip("/")
 
 
-def _relative_stage_subpath(rel_path: Path, stage_prefix: str) -> str:
-    rel = rel_path.as_posix()
-    prefix = _normalize_path_part(stage_prefix)
+def _partition_dir(input_dir: Path, run_date: date) -> Path:
+    return input_dir / "jobs" / "us" / f"{run_date.year:04d}" / f"{run_date.month:02d}" / f"{run_date.day:02d}"
 
-    if rel.startswith(prefix + "/"):
-        return rel[len(prefix) + 1 :]
-    if rel == prefix:
-        return ""
-    return rel
+
+def _partition_stage_prefix(stage_prefix: str, run_date: date) -> str:
+    prefix = _normalize_path_part(stage_prefix)
+    suffix = f"{run_date.year:04d}/{run_date.month:02d}/{run_date.day:02d}"
+    return f"{prefix}/{suffix}" if prefix else suffix
 
 
 def list_jsonl_files(input_dir: Path) -> list[Path]:
@@ -53,23 +62,13 @@ def connect(cfg: SnowflakeConfig):
 
 
 def run_put(cursor, file_path: Path, stage: str, stage_prefix: str, input_dir: Path) -> None:
-    rel = file_path.relative_to(input_dir)
-    subpath = _relative_stage_subpath(rel, stage_prefix)
-    target_prefix = _normalize_path_part(stage_prefix)
-
-    if subpath:
-        if target_prefix:
-            target = f"{stage}/{target_prefix}/{subpath}"
-        else:
-            target = f"{stage}/{subpath}"
-    else:
-        target = f"{stage}/{target_prefix}" if target_prefix else stage
-
+    rel_parent = file_path.parent.relative_to(input_dir).as_posix()
+    target = f"{stage}/{rel_parent}" if rel_parent != "." else stage
     sql = f"PUT 'file://{file_path.resolve().as_posix()}' {target} auto_compress=false overwrite=true"
     cursor.execute(sql)
 
 
-def run_copy(cursor, stage: str, stage_prefix: str) -> None:
+def run_copy(cursor, stage: str, stage_prefix: str) -> CopySummary:
     prefix = _normalize_path_part(stage_prefix)
     from_path = f"{stage}/{prefix}" if prefix else stage
 
@@ -97,6 +96,20 @@ def run_copy(cursor, stage: str, stage_prefix: str) -> None:
     on_error = 'CONTINUE'
     """
     cursor.execute(sql)
+    rows = cursor.fetchall()
+    columns = [col[0].lower() for col in cursor.description] if cursor.description else []
+
+    files_seen = len(rows)
+    files_loaded = 0
+    rows_loaded = 0
+    for row in rows:
+        row_map = {columns[i]: row[i] for i in range(min(len(columns), len(row)))}
+        status = str(row_map.get("status", "")).upper()
+        if status in {"LOADED", "PARTIALLY_LOADED"}:
+            files_loaded += 1
+        rows_loaded += int(row_map.get("rows_loaded") or 0)
+
+    return CopySummary(files_seen=files_seen, files_loaded=files_loaded, rows_loaded=rows_loaded)
 
 
 def parse_args() -> argparse.Namespace:
@@ -104,6 +117,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--input-dir", type=str, required=True)
     parser.add_argument("--stage", type=str, default=os.getenv("SNOWFLAKE_STAGE", "@raw.job_postings_stage"))
     parser.add_argument("--stage-prefix", type=str, default=os.getenv("SNOWFLAKE_STAGE_PREFIX", "jobs/us"))
+    parser.add_argument("--run-date", type=str, default=os.getenv("RUN_DATE", ""))
+    parser.add_argument("--all-files", action="store_true", help="Load every JSONL file under input-dir instead of a single daily partition.")
     parser.add_argument("--skip-put", action="store_true", help="Skip PUT and only run COPY INTO.")
     parser.add_argument("--skip-copy", action="store_true", help="Skip COPY INTO.")
     return parser.parse_args()
@@ -129,26 +144,46 @@ def main() -> None:
     if not input_dir.exists():
         raise FileNotFoundError(f"Input directory not found: {input_dir}")
 
+    run_date = date.fromisoformat(args.run_date) if args.run_date.strip() else date.today()
     stage = _normalize_stage(args.stage)
-    stage_prefix = _normalize_path_part(args.stage_prefix)
 
-    files = list_jsonl_files(input_dir)
+    if args.all_files:
+        files = list_jsonl_files(input_dir)
+        copy_stage_prefix = _normalize_path_part(args.stage_prefix)
+    else:
+        partition_dir = _partition_dir(input_dir, run_date)
+        files = list_jsonl_files(partition_dir) if partition_dir.exists() else []
+        copy_stage_prefix = _partition_stage_prefix(args.stage_prefix, run_date)
+
     if not files and not args.skip_put:
         print("No JSONL files found. Nothing to upload.")
         return
 
     sf_cfg = load_sf_config()
+    copy_summary = CopySummary(files_seen=0, files_loaded=0, rows_loaded=0)
 
     with connect(sf_cfg) as conn:
         with conn.cursor() as cur:
             if not args.skip_put:
-                for f in files:
-                    run_put(cur, file_path=f, stage=stage, stage_prefix=stage_prefix, input_dir=input_dir)
+                for file_path in files:
+                    run_put(cur, file_path=file_path, stage=stage, stage_prefix=copy_stage_prefix, input_dir=input_dir)
                 print(f"PUT completed for {len(files)} file(s).")
 
             if not args.skip_copy:
-                run_copy(cur, stage=stage, stage_prefix=stage_prefix)
-                print("COPY INTO raw.job_postings completed.")
+                copy_summary = run_copy(cur, stage=stage, stage_prefix=copy_stage_prefix)
+                print(
+                    "COPY INTO raw.job_postings completed. "
+                    f"files_seen={copy_summary.files_seen}, files_loaded={copy_summary.files_loaded}, rows_loaded={copy_summary.rows_loaded}."
+                )
+
+    if not args.skip_copy:
+        append_ingestion_diary_entry(
+            run_date=run_date,
+            source=os.getenv("SOURCE_NAME", "job_api"),
+            files_loaded=copy_summary.files_loaded,
+            rows_loaded=copy_summary.rows_loaded,
+            stage_prefix=copy_stage_prefix,
+        )
 
 
 if __name__ == "__main__":

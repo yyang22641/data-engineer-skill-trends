@@ -1,4 +1,4 @@
-use database job_market;
+use database {{SNOWFLAKE_DATABASE}};
 
 -- Top skills in latest month
 with latest_month as (
