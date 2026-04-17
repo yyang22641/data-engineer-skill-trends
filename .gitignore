@@ -8,6 +8,7 @@ venv/
 
 # Data artifacts
 data/raw/*.jsonl
+data/raw/jobs/
 *.log
 *.p8
 *.pem
@@ -32,6 +33,7 @@ logs/
 # Airflow
 airflow/logs/
 airflow/airflow.db
+airflow/*.pid
 
 # Connection test reports
 connection_tests/reports/*.json
