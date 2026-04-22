@@ -67,7 +67,22 @@ using (
   select * from latest
 ) s
 on t.job_pk = s.job_pk
-when matched then update set
+when matched and (
+  coalesce(t.source, '') <> coalesce(s.source, '')
+  or coalesce(t.job_id, '') <> coalesce(s.job_id, '')
+  or coalesce(t.title, '') <> coalesce(s.title, '')
+  or coalesce(t.company, '') <> coalesce(s.company, '')
+  or coalesce(t.location, '') <> coalesce(s.location, '')
+  or coalesce(t.posted_date, '1900-01-01'::date) <> coalesce(s.posted_date, '1900-01-01'::date)
+  or coalesce(t.posted_month, '1900-01-01'::date) <> coalesce(s.posted_month, '1900-01-01'::date)
+  or coalesce(t.description_text, '') <> coalesce(s.description_text, '')
+  or to_json(coalesce(t.skills_array, array_construct())) <> to_json(coalesce(s.skills_array, array_construct()))
+  or to_json(coalesce(t.optional_skills_array, array_construct())) <> to_json(coalesce(s.optional_skills_array, array_construct()))
+  or to_json(coalesce(t.negated_skills_array, array_construct())) <> to_json(coalesce(s.negated_skills_array, array_construct()))
+  or to_json(coalesce(t.all_detected_skills_array, array_construct())) <> to_json(coalesce(s.all_detected_skills_array, array_construct()))
+  or coalesce(t.fingerprint, '') <> coalesce(s.fingerprint, '')
+  or coalesce(t.last_seen_ts, '1900-01-01'::timestamp_ntz) <> coalesce(s.ingest_ts, '1900-01-01'::timestamp_ntz)
+) then update set
   source = s.source,
   job_id = s.job_id,
   title = s.title,

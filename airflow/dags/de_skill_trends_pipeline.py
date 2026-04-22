@@ -19,6 +19,7 @@ from src.orchestration.pipeline_tasks import (  # noqa: E402
     run_data_quality_checks,
     run_dbt_build,
     run_sql_file,
+    run_transform_with_audit,
 )
 
 
@@ -85,8 +86,12 @@ with DAG(
 
     merge_raw_to_clean_sql = PythonOperator(
         task_id="merge_raw_to_clean_sql",
-        python_callable=run_sql_file,
-        op_kwargs={"sql_path": "sql/transforms/merge_raw_to_clean.sql"},
+        python_callable=run_transform_with_audit,
+        op_kwargs={
+            "run_id": "{{ run_id }}",
+            "dag_id": "{{ dag.dag_id }}",
+            "partition_date": "{{ ds }}",
+        },
     )
 
     dbt_build = PythonOperator(
@@ -105,6 +110,11 @@ with DAG(
     data_quality_gate = PythonOperator(
         task_id="data_quality_gate",
         python_callable=run_data_quality_checks,
+        op_kwargs={
+            "run_id": "{{ run_id }}",
+            "dag_id": "{{ dag.dag_id }}",
+            "partition_date": "{{ ds }}",
+        },
     )
 
     end = EmptyOperator(task_id="end")

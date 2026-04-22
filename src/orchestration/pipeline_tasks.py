@@ -76,6 +76,23 @@ def run_sql_file(sql_path: str) -> None:
     _run_command(cmd, cwd=_repo_root())
 
 
+def run_transform_with_audit(run_id: str, dag_id: str, partition_date: str | None = None) -> dict[str, Any]:
+    load_dotenv()
+    cmd = [
+        "python",
+        "-m",
+        "src.orchestration.transform_cli",
+        "--run-id",
+        run_id,
+        "--dag-id",
+        dag_id,
+    ]
+    if partition_date:
+        cmd += ["--partition-date", partition_date]
+    _run_command(cmd, cwd=_repo_root())
+    return {"status": "success"}
+
+
 def run_dbt_build(select: str | None = None) -> None:
     load_dotenv()
     dbt_dir = _repo_root() / "dbt"
@@ -93,8 +110,18 @@ def run_dbt_build(select: str | None = None) -> None:
     _run_command(test_cmd, cwd=dbt_dir)
 
 
-def run_data_quality_checks() -> dict[str, Any]:
+def run_data_quality_checks(run_id: str, dag_id: str, partition_date: str | None = None) -> dict[str, Any]:
     load_dotenv()
-    cmd = ["python", "-m", "src.orchestration.data_quality_cli"]
+    cmd = [
+        "python",
+        "-m",
+        "src.orchestration.data_quality_cli",
+        "--run-id",
+        run_id,
+        "--dag-id",
+        dag_id,
+    ]
+    if partition_date:
+        cmd += ["--partition-date", partition_date]
     _run_command(cmd, cwd=_repo_root())
     return {"status": "passed"}

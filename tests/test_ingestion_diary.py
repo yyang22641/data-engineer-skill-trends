@@ -20,6 +20,8 @@ def test_append_ingestion_diary_entry(tmp_path: Path) -> None:
 
     text = output.read_text(encoding='utf-8')
     assert 'Jonny felt' in text
+    assert 'executed_at=' in text
     assert '50 rows' in text
     assert '`adzuna_us`' in text
+    assert 'Partition date: `2026-03-18`' in text
     assert '`jobs/us/2026/03/18`' in text

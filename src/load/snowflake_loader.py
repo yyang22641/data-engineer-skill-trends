@@ -2,8 +2,9 @@ from __future__ import annotations
 
 import argparse
 import os
+import uuid
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -29,6 +30,60 @@ class CopySummary:
     files_seen: int
     files_loaded: int
     rows_loaded: int
+
+
+def insert_ingestion_audit(
+    cursor,
+    *,
+    batch_id: str,
+    dag_id: str,
+    run_id: str,
+    partition_date: date,
+    source: str,
+    stage_path: str,
+    files_seen: int,
+    files_loaded: int,
+    rows_loaded: int,
+    started_ts: datetime,
+    ended_ts: datetime,
+    status: str,
+    notes: str,
+) -> None:
+    cursor.execute(
+        """
+        insert into raw.ingestion_audit (
+          batch_id,
+          dag_id,
+          run_id,
+          partition_date,
+          source,
+          stage_path,
+          file_count,
+          files_seen,
+          row_count,
+          started_ts,
+          ended_ts,
+          status,
+          notes
+        )
+        values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+        """,
+        (
+            batch_id,
+            dag_id,
+            run_id,
+            partition_date,
+            source,
+            stage_path,
+            files_loaded,
+            files_seen,
+            rows_loaded,
+            started_ts,
+            ended_ts,
+            status,
+            notes,
+        ),
+    )
 
 
 def _normalize_stage(stage: str) -> str:
@@ -146,6 +201,11 @@ def main() -> None:
 
     run_date = date.fromisoformat(args.run_date) if args.run_date.strip() else date.today()
     stage = _normalize_stage(args.stage)
+    batch_id = str(uuid.uuid4())
+    dag_id = os.getenv("AIRFLOW_CTX_DAG_ID", "manual_loader")
+    run_id = os.getenv("AIRFLOW_CTX_DAG_RUN_ID", f"manual__{run_date.isoformat()}")
+    source = os.getenv("SOURCE_NAME", "job_api")
+    started_ts = datetime.now(timezone.utc).replace(tzinfo=None)
 
     if args.all_files:
         files = list_jsonl_files(input_dir)
@@ -155,31 +215,60 @@ def main() -> None:
         files = list_jsonl_files(partition_dir) if partition_dir.exists() else []
         copy_stage_prefix = _partition_stage_prefix(args.stage_prefix, run_date)
 
+    do_put = not args.skip_put and bool(files)
+    do_copy = not args.skip_copy and (do_put or args.skip_put)
     if not files and not args.skip_put:
-        print("No JSONL files found. Nothing to upload.")
-        return
+        print("No JSONL files found for this partition. Skipping PUT/COPY.")
 
     sf_cfg = load_sf_config()
     copy_summary = CopySummary(files_seen=0, files_loaded=0, rows_loaded=0)
+    status = "success"
+    notes = ""
 
     with connect(sf_cfg) as conn:
         with conn.cursor() as cur:
-            if not args.skip_put:
-                for file_path in files:
-                    run_put(cur, file_path=file_path, stage=stage, stage_prefix=copy_stage_prefix, input_dir=input_dir)
-                print(f"PUT completed for {len(files)} file(s).")
+            try:
+                if do_put:
+                    for file_path in files:
+                        run_put(cur, file_path=file_path, stage=stage, stage_prefix=copy_stage_prefix, input_dir=input_dir)
+                    print(f"PUT completed for {len(files)} file(s).")
 
-            if not args.skip_copy:
-                copy_summary = run_copy(cur, stage=stage, stage_prefix=copy_stage_prefix)
-                print(
-                    "COPY INTO raw.job_postings completed. "
-                    f"files_seen={copy_summary.files_seen}, files_loaded={copy_summary.files_loaded}, rows_loaded={copy_summary.rows_loaded}."
+                if do_copy:
+                    copy_summary = run_copy(cur, stage=stage, stage_prefix=copy_stage_prefix)
+                    print(
+                        "COPY INTO raw.job_postings completed. "
+                        f"files_seen={copy_summary.files_seen}, files_loaded={copy_summary.files_loaded}, rows_loaded={copy_summary.rows_loaded}."
+                    )
+                elif not files and not args.skip_put:
+                    status = "skipped_no_files"
+                    notes = "No JSONL files found for the requested partition."
+            except Exception as exc:
+                status = "failed"
+                notes = str(exc)[:1000]
+                raise
+            finally:
+                ended_ts = datetime.now(timezone.utc).replace(tzinfo=None)
+                insert_ingestion_audit(
+                    cur,
+                    batch_id=batch_id,
+                    dag_id=dag_id,
+                    run_id=run_id,
+                    partition_date=run_date,
+                    source=source,
+                    stage_path=copy_stage_prefix,
+                    files_seen=copy_summary.files_seen if do_copy else len(files),
+                    files_loaded=copy_summary.files_loaded if do_copy else len(files),
+                    rows_loaded=copy_summary.rows_loaded,
+                    started_ts=started_ts,
+                    ended_ts=ended_ts,
+                    status=status,
+                    notes=notes,
                 )
 
-    if not args.skip_copy:
+    if do_copy and copy_summary.rows_loaded > 0:
         append_ingestion_diary_entry(
             run_date=run_date,
-            source=os.getenv("SOURCE_NAME", "job_api"),
+            source=source,
             files_loaded=copy_summary.files_loaded,
             rows_loaded=copy_summary.rows_loaded,
             stage_prefix=copy_stage_prefix,

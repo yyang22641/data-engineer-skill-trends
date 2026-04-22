@@ -1,6 +1,6 @@
 PY=python
 
-.PHONY: install install-orchestration sql-init sql-streams sql-streams-resume sql-transforms cleanup-mock collect simulate profile load dashboard airflow-standalone test dbt-deps dbt-seed dbt-run dbt-test dbt-build conn-test conn-test-strict
+.PHONY: install install-orchestration sql-init sql-streams sql-streams-resume sql-transforms sql-audit-backfill sql-dashboard-views cleanup-mock collect simulate profile load dashboard airflow-standalone test dbt-deps dbt-seed dbt-run dbt-test dbt-build conn-test conn-test-strict
 
 install:
 	$(PY) -m venv .venv
@@ -15,7 +15,8 @@ sql-init:
 		sql/ddl/02_raw_tables.sql \
 		sql/ddl/03_clean_tables.sql \
 		sql/ddl/04_analytics_tables.sql \
-		sql/ddl/07_dbt_support_schemas.sql
+		sql/ddl/07_dbt_support_schemas.sql \
+		sql/ddl/08_audit_enhancements.sql
 
 sql-streams:
 	$(PY) -m src.load.sql_runner sql/ddl/05_streams_and_tasks.sql
@@ -28,6 +29,12 @@ sql-transforms:
 		sql/transforms/refresh_skill_marts_sp.sql \
 		sql/transforms/merge_raw_to_clean.sql \
 		sql/analytics/build_skill_marts.sql
+
+sql-audit-backfill:
+	$(PY) -m src.load.sql_runner sql/transforms/backfill_ingestion_audit.sql
+
+sql-dashboard-views:
+	$(PY) -m src.load.sql_runner sql/analytics/build_dashboard_views.sql
 
 cleanup-mock:
 	$(PY) -m src.maintenance.cleanup_mock_data
