@@ -2,6 +2,8 @@
 
 This project collects U.S. Data Engineer job postings, stores the raw payloads in Snowflake, transforms them into a deduplicated model, and builds analytics tables for Tableau.
 
+This repository reflects the final submission version of the project and keeps the implementation, SQL, orchestration, and dashboard-facing views in one place.
+
 The pipeline is built around a simple idea:
 
 1. keep the raw data,
@@ -381,4 +383,3 @@ What is still iterative:
 - dashboard polish
 - analytics expansion
 - simulated burst-load scenarios
-

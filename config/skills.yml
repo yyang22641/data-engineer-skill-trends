@@ -1,3 +1,4 @@
+# Skill dictionary used by the project skill extraction step.
 version: 1
 normalization:
   lowercase: true

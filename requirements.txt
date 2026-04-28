@@ -1,3 +1,4 @@
+# Base runtime dependencies for collection, loading, and local validation.
 requests==2.32.3
 python-dotenv==1.0.1
 PyYAML==6.0.2

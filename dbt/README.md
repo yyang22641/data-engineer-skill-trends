@@ -2,6 +2,8 @@
 
 This folder contains the transformation project for `RAW -> CLEAN -> ANALYTICS`.
 
+In this repository, dbt is optional. The primary working path uses SQL transforms and Snowflake audit tables, while dbt remains available as an alternate transformation layer.
+
 ## Model Graph
 - `staging`: parse raw `VARIANT` records into typed columns.
 - `intermediate`: keying, dedup, and latest-state canonical model.

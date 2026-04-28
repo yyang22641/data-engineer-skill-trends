@@ -2,6 +2,8 @@
 
 Use this folder to verify what your Snowflake teaching account can and cannot do before building more pipeline features.
 
+These checks are intended to answer one practical question: can this account run the pipeline components in this repository without changing the code path?
+
 ## What is tested
 - Required environment variables for Snowflake.
 - Snowflake connectivity and `USE warehouse/database/schema` context switches.

@@ -1,5 +1,7 @@
 # Architecture: Data Engineer Skill Trends Pipeline
 
+This document describes the final project architecture as implemented in the repository, with Snowflake as the system of record and Tableau as the main presentation layer.
+
 ## 1. Scope
 This system ingests U.S. Data Engineer job postings, preserves raw snapshots, transforms records into deduplicated entities, and produces trend-focused analytics for technology skill demand.
 
